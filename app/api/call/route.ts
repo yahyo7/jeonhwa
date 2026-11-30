@@ -1,0 +1,79 @@
+// POST /api/call  { taskId, passcode?, testerPhone? }  →  { callId }
+// Dials by stored taskId (the browser never supplies the business number).
+// Tester mode: with TESTER_PASSCODE, an invited tester may have the agent call their OWN
+// phone (they play the business), allowed for 1h, capped at TESTER_MAX_CALLS.
+import { timingSafeEqual } from "node:crypto";
+import { runCall } from "@/lib/call-runner";
+import { contactPhone, getContact } from "@/lib/contacts";
+import { assertDialAllowed, allowTemporarily, maskPhone, normalizePhone } from "@/lib/phone";
+import { upsertAgent } from "@/lib/speko/agent";
+import { countTesterCall, createCall, getTask, testerCallCount } from "@/lib/store";
+import { toCallVariables } from "@/lib/task";
+
+let agentIdCache: string | undefined;
+async function agentId(): Promise<string> {
+  agentIdCache ??= process.env.SPEKO_AGENT_ID?.trim() || (await upsertAgent()).agent.id;
+  return agentIdCache;
+}
+
+function passcodeOk(given: unknown): boolean {
+  const expected = process.env.TESTER_PASSCODE?.trim();
+  if (!expected) return true; // tester mode off → local/owner use only
+  if (typeof given !== "string") return false;
+  const a = Buffer.from(given.trim());
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => ({}))) as { taskId?: unknown; passcode?: unknown; testerPhone?: unknown };
+  const stored = typeof body.taskId === "string" ? getTask(body.taskId) : undefined;
+  if (!stored) return fail(404, "That request expired. Record it again.");
+  if (!passcodeOk(body.passcode)) return fail(401, "Wrong passcode.");
+
+  const contact = getContact(stored.task.businessId);
+  if (!contact) return fail(400, "Unknown business.");
+
+  let to: string | undefined;
+  if (typeof body.testerPhone === "string" && body.testerPhone.trim()) {
+    if (!process.env.TESTER_PASSCODE?.trim()) return fail(403, "Tester mode is off on this server.");
+    const phone = normalizePhone(body.testerPhone);
+    if (!phone) return fail(400, "Enter your number with country code, like +1 415 555 0100 or 010-1234-5678.");
+    const max = Number(process.env.TESTER_MAX_CALLS ?? 3);
+    if (testerCallCount(phone) >= max) return fail(429, `You've used all ${max} test calls for this number.`);
+    allowTemporarily(phone);
+    countTesterCall(phone);
+    to = phone;
+    console.log(`tester call → ${maskPhone(phone)} (${testerCallCount(phone)}/${max})`);
+  } else {
+    to = contactPhone(contact);
+  }
+
+  if (!to) return fail(500, "No phone number configured for this business.");
+  try {
+    assertDialAllowed(to);
+  } catch {
+    return fail(403, "That number isn't allowed for this demo.");
+  }
+
+  let id: string;
+  try {
+    id = await agentId();
+  } catch (err) {
+    console.error("agent lookup failed", err);
+    return fail(502, "Couldn't reach Speko. Try again.");
+  }
+
+  const call = createCall(stored.id);
+  void runCall(call, {
+    to,
+    agentId: id,
+    variables: toCallVariables(stored.task),
+    businessNameKo: contact.nameKo,
+  });
+  return Response.json({ callId: call.id });
+}
+
+function fail(status: number, error: string) {
+  return Response.json({ error }, { status });
+}

@@ -1,9 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { RouteCardData } from "@/lib/call-events";
 import { startRecording, type Recording } from "@/lib/client/recorder";
-import type { RouteInfo } from "@/lib/speko/router";
+import { CallView } from "./call-view";
 import { RouteCards } from "./route-cards";
+
+type RouteInfo = RouteCardData;
+type CallOptions = { passcode?: string; testerPhone?: string };
 
 type TaskResult = {
   kind: "task";
@@ -26,8 +30,18 @@ type IntakeResult = TaskResult | ClarifyResult | ErrorResult;
 
 type Phase = "idle" | "recording" | "working" | "done";
 
-export function IntakeApp() {
+export function IntakeApp({
+  testerMode,
+  initialCall,
+}: {
+  testerMode: boolean;
+  /** From ?call=…&biz=… — reattach after a reload; the SSE stream replays the call. */
+  initialCall: { id: string; business: string } | null;
+}) {
   const [phase, setPhase] = useState<Phase>("idle");
+  const [call, setCall] = useState<{ id: string; business: string; routes: RouteInfo[] } | null>(
+    initialCall ? { ...initialCall, routes: [] } : null,
+  );
   const [result, setResult] = useState<IntakeResult | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
@@ -109,9 +123,57 @@ export function IntakeApp() {
     void submit(JSON.stringify({ text: typed.trim() }), true);
   }, [typed, phase, submit]);
 
+  const startCall = useCallback(
+    async (task: TaskResult, opts: CallOptions): Promise<string | null> => {
+      audio.current?.pause();
+      try {
+        const res = await fetch("/api/call", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ taskId: task.taskId, ...opts }),
+        });
+        const data = (await res.json()) as { callId?: string; error?: string };
+        if (!res.ok || !data.callId) return data.error ?? "Couldn't start the call. Try again.";
+        const business = `${task.business.nameKo} · ${task.business.nameEn}`;
+        setCall({ id: data.callId, business, routes: task.routes });
+        // Put the call in the URL so a reload (or crash) can reattach: the SSE stream replays the call.
+        window.history.replaceState(null, "", `?call=${data.callId}&biz=${encodeURIComponent(business)}`);
+        return null;
+      } catch {
+        return "Couldn't reach the server. Check your connection.";
+      }
+    },
+    [],
+  );
+
+  const reset = useCallback(() => {
+    window.history.replaceState(null, "", "/");
+    setCall(null);
+    setResult(null);
+    setTyped("");
+    setPhase("idle");
+  }, []);
+
   const routes = result?.routes ?? [];
   const transcript = result?.transcript;
   const recording = phase === "recording";
+
+  if (call) {
+    return (
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-5 pb-10 pt-8">
+        <header className="flex items-baseline justify-between">
+          <h1 className="text-xl font-semibold tracking-tight">
+            Jeonhwa <span className="font-normal text-neutral-400">전화</span>
+          </h1>
+          <button type="button" onClick={reset} className="text-sm text-neutral-400 hover:text-neutral-200">
+            New request
+          </button>
+        </header>
+        {transcript ? <p className="text-sm text-neutral-500">“{transcript}”</p> : null}
+        <CallView callId={call.id} businessName={call.business} priorRoutes={call.routes} />
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-5 pb-10 pt-8">
@@ -176,7 +238,14 @@ export function IntakeApp() {
         <p className="rounded-xl bg-white/5 px-4 py-3 text-[15px] leading-relaxed text-neutral-200">“{transcript}”</p>
       ) : null}
 
-      {result?.kind === "task" ? <TaskCard task={result} onReplay={() => play(result.audioWavBase64)} /> : null}
+      {result?.kind === "task" ? (
+        <TaskCard
+          task={result}
+          testerMode={testerMode}
+          onReplay={() => play(result.audioWavBase64)}
+          onCall={(opts) => startCall(result, opts)}
+        />
+      ) : null}
 
       {result?.kind === "clarify" ? (
         <div className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-amber-100">
@@ -193,8 +262,35 @@ export function IntakeApp() {
   );
 }
 
-function TaskCard({ task, onReplay }: { task: TaskResult; onReplay: () => void }) {
+function TaskCard({
+  task,
+  testerMode,
+  onReplay,
+  onCall,
+}: {
+  task: TaskResult;
+  testerMode: boolean;
+  onReplay: () => void;
+  onCall: (opts: CallOptions) => Promise<string | null>;
+}) {
   const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [passcode, setPasscode] = useState("");
+  const [useOwnPhone, setUseOwnPhone] = useState(false);
+  const [ownPhone, setOwnPhone] = useState("");
+
+  const call = async () => {
+    if (testerMode && !passcode.trim()) return setNote("Enter the passcode you were given.");
+    if (useOwnPhone && !ownPhone.trim()) return setNote("Enter your phone number.");
+    setNote(null);
+    setBusy(true);
+    const err = await onCall({
+      passcode: testerMode ? passcode : undefined,
+      testerPhone: useOwnPhone ? ownPhone : undefined,
+    });
+    setBusy(false);
+    if (err) setNote(err);
+  };
   const when = [task.dateEn, task.timesEn.length ? task.timesEn.join(" · ") : null].filter(Boolean).join(" — ");
   return (
     <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-neutral-900 p-5">
@@ -226,16 +322,47 @@ function TaskCard({ task, onReplay }: { task: TaskResult; onReplay: () => void }
         <span aria-hidden className="mt-0.5">▶</span>
         <span>{task.confirmationEn}</span>
       </button>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setNote("Calling is wired up in the next milestone (M3).")}
-          className="flex-1 rounded-lg bg-white py-2.5 text-sm font-semibold text-neutral-950 hover:bg-neutral-200"
-        >
-          Call now
-        </button>
-      </div>
-      {note ? <p className="text-xs text-neutral-500">{note}</p> : null}
+      {testerMode ? (
+        <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
+          <input
+            value={passcode}
+            onChange={(e) => {
+              setPasscode(e.target.value);
+              setNote(null);
+            }}
+            type="password"
+            autoComplete="off"
+            placeholder="Demo passcode"
+            className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm placeholder:text-neutral-600 focus:border-white/30 focus:outline-none"
+          />
+          <label className="flex items-center gap-2 text-sm text-neutral-300">
+            <input type="checkbox" checked={useOwnPhone} onChange={(e) => setUseOwnPhone(e.target.checked)} />
+            Call my phone instead. I&apos;ll play the business.
+          </label>
+          {useOwnPhone ? (
+            <input
+              value={ownPhone}
+              onChange={(e) => {
+                setOwnPhone(e.target.value);
+                setNote(null);
+              }}
+              type="tel"
+              autoComplete="tel"
+              placeholder="+1 415 555 0100 or 010-1234-5678"
+              className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm placeholder:text-neutral-600 focus:border-white/30 focus:outline-none"
+            />
+          ) : null}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        onClick={call}
+        disabled={busy}
+        className="rounded-lg bg-white py-2.5 text-sm font-semibold text-neutral-950 hover:bg-neutral-200 disabled:opacity-60"
+      >
+        {busy ? "Starting the call…" : "Call now"}
+      </button>
+      {note ? <p className="text-sm text-rose-300">{note}</p> : null}
     </div>
   );
 }
