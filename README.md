@@ -81,18 +81,17 @@ For a phone to use the mic it needs HTTPS: `cloudflared tunnel --url http://loca
 | `pnpm replay <sessionId>` | Build/rebuild the replay data for `/replay/<sessionId>` |
 | `pnpm record <lang>` | Record a 5 s mic clip to `fixtures/<lang>.wav` |
 
-## Deploy (Oracle Cloud Always Free, or any Ubuntu VM)
+## Deploy
 
-```bash
-ssh ubuntu@<server-ip>
-curl -fsSL https://raw.githubusercontent.com/yahyo7/jeonhwa/main/deploy/setup.sh -o setup.sh
-sudo bash setup.sh            # Node 24, pnpm, ffmpeg, Caddy (HTTPS via <ip>.sslip.io), systemd
-# put your env in /opt/jeonhwa/.env.local (TESTER_PASSCODE is required in production), then:
-sudo systemctl restart jeonhwa
-```
+The app needs **one long-running Node process** (calls are tracked in memory, and the live subtitle stream
+stays open for the whole call), so serverless hosts don't fit.
 
-Updates: `sudo bash /opt/jeonhwa/deploy/update.sh`. One long-running Node process is required (calls are
-tracked in memory and the live subtitle stream stays open for the whole call), so serverless hosts don't fit.
+**Railway** (what the demo runs on): connect this repo; the `Dockerfile` is picked up automatically.
+Then set the variables from `.env.example` (`TESTER_PASSCODE` is required in production), keep **1 replica**,
+add a volume at `/app/.data` (replays, recordings, call logs) and set the health check to `/api/health`.
+
+**Any Ubuntu VM** (e.g. Oracle Cloud Always Free): `sudo bash deploy/setup.sh` installs Node, ffmpeg and
+Caddy (HTTPS on `<ip>.sslip.io`) and runs the app with systemd; `deploy/update.sh` redeploys.
 
 ## Safety
 
