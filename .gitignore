@@ -48,3 +48,11 @@ next-env.d.ts
 
 # call recordings copied for /replay (contain real voices)
 /public/recordings/
+
+# development docs and tooling (kept locally, never committed)
+/SPEC.md
+/KICKOFF.md
+/CLAUDE.md
+/AGENTS.md
+/.claude/
+/fixtures/
