@@ -158,7 +158,7 @@ export function CallView({ callId, businessName, priorRoutes }: { callId: string
   );
 }
 
-function ResultCard({ result }: { result: CallResultData }) {
+export function ResultCard({ result }: { result: CallResultData }) {
   const o = OUTCOME[result.outcome] ?? { label: result.outcome, tone: "warn" as const };
   const tone =
     o.tone === "good"

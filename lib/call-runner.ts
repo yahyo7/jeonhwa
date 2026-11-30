@@ -7,6 +7,7 @@ import { demoUserLanguage, USER_LANGUAGES } from "./languages";
 import { dialAgent, type PromptVariables } from "./speko/agent";
 import { followCall, waitForReport } from "./speko/calls";
 import { respond, synthesize, type RouteInfo } from "./speko/router";
+import { saveCallLog } from "./replay";
 import { emit, type StoredCall } from "./store";
 
 const SPEKO_STATUS: Record<string, CallStatus> = {
@@ -20,7 +21,16 @@ const card = (r: RouteInfo, label?: RouteCardData["label"]): RouteCardData => ({
 
 export async function runCall(
   call: StoredCall,
-  opts: { to: string; agentId: string; variables: PromptVariables; businessNameKo: string },
+  opts: {
+    to: string;
+    agentId: string;
+    variables: PromptVariables;
+    businessNameKo: string;
+    /** For the saved log → /replay. */
+    businessDisplay: string;
+    request: string;
+    intakeRoutes: RouteCardData[];
+  },
 ): Promise<void> {
   const lang = demoUserLanguage();
   const history: string[] = [];
@@ -117,6 +127,15 @@ export async function runCall(
     emit(call, { type: "status", status: "failed" });
   } finally {
     call.done = true;
+    if (call.sessionId) {
+      await saveCallLog({
+        sessionId: call.sessionId,
+        businessName: opts.businessDisplay,
+        request: opts.request,
+        intakeRoutes: opts.intakeRoutes,
+        events: call.events.map((e) => (e.type === "result" ? { ...e, result: { ...e.result, audioWavBase64: null } } : e)),
+      }).catch((err) => console.error("saving call log failed", err));
+    }
   }
 }
 

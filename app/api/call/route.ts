@@ -70,6 +70,9 @@ export async function POST(request: Request) {
     agentId: id,
     variables: toCallVariables(stored.task),
     businessNameKo: contact.nameKo,
+    businessDisplay: `${contact.nameKo} · ${contact.nameEn}`,
+    request: stored.transcript,
+    intakeRoutes: stored.routes,
   });
   return Response.json({ callId: call.id });
 }

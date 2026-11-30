@@ -45,3 +45,6 @@ next-env.d.ts
 
 # local call data (reports, recordings)
 /.data/
+
+# call recordings copied for /replay (contain real voices)
+/public/recordings/
