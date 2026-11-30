@@ -133,10 +133,10 @@ export function CallView({ callId, businessName, priorRoutes }: { callId: string
               <p className="mb-1 text-[11px] uppercase tracking-wide text-neutral-500">
                 {l.speaker === "agent" ? "AI agent" : "Business"}
               </p>
-              <p lang="ko" className="text-[17px] leading-snug text-neutral-100">
+              <p lang="ko" className="text-[19px] font-medium leading-snug text-neutral-50">
                 {l.ko}
               </p>
-              <p className={`mt-1 text-sm leading-snug ${l.en ? "text-neutral-400" : "text-neutral-600"}`}>
+              <p className={`mt-1 text-[15px] leading-snug ${l.en ? "text-neutral-400" : "text-neutral-600"}`}>
                 {l.en ?? "Translating…"}
               </p>
             </li>
