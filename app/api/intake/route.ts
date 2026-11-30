@@ -6,12 +6,17 @@ import { pcmToWav } from "@/lib/audio";
 import { getContact } from "@/lib/contacts";
 import { demoUserLanguage } from "@/lib/languages";
 import { respond, RouterError, synthesize, transcribe, type RouteInfo } from "@/lib/speko/router";
+import { allow, clientIp } from "@/lib/rate-limit";
 import { saveTask } from "@/lib/store";
 import { displayDateEn, displayTimeEn, intakeSystemPrompt, TASK_JSON_SCHEMA, TaskSchema } from "@/lib/task";
 
 const MAX_AUDIO_BYTES = 3 * 1024 * 1024; // ~90s of 16kHz mono PCM
 
 export async function POST(request: Request) {
+  // 15 requests / 10 min per visitor, 300 / hour overall.
+  if (!allow(`intake:${clientIp(request)}`, 15, 10 * 60_000) || !allow("intake:all", 300, 60 * 60_000)) {
+    return fail(429, "Too many requests. Try again in a few minutes.");
+  }
   const lang = demoUserLanguage();
   const routes: RouteInfo[] = [];
 

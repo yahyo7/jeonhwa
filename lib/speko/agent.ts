@@ -81,8 +81,10 @@ export interface AgentPrompt {
 }
 
 /** prompts/agent-system-prompt-ko.md = system prompt, then a `---` fenced firstMessage block. */
-export async function loadAgentPrompt(file = "prompts/agent-system-prompt-ko.md"): Promise<AgentPrompt> {
-  const raw = await readFile(path.resolve(process.cwd(), file), "utf8");
+export async function loadAgentPrompt(name = "agent-system-prompt-ko.md"): Promise<AgentPrompt> {
+  // Scoped to prompts/ so the build's file tracing includes only that folder.
+  const file = `prompts/${path.basename(name)}`;
+  const raw = await readFile(path.join(process.cwd(), "prompts", path.basename(name)), "utf8");
   const [systemPrompt, firstBlock = ""] = raw.split(/^---\s*$/m);
   const firstMessage = firstBlock.match(/"([^"]+)"/)?.[1];
   if (!systemPrompt?.trim() || !firstMessage) {

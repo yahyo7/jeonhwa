@@ -18,7 +18,9 @@ async function agentId(): Promise<string> {
 
 function passcodeOk(given: unknown): boolean {
   const expected = process.env.TESTER_PASSCODE?.trim();
-  if (!expected) return true; // tester mode off → local/owner use only
+  // No passcode: only OK on localhost dev. A public deployment without one would let
+  // anyone with the URL make the agent call the allowlisted numbers.
+  if (!expected) return process.env.NODE_ENV !== "production";
   if (typeof given !== "string") return false;
   const a = Buffer.from(given.trim());
   const b = Buffer.from(expected);

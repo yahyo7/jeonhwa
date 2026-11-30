@@ -18,7 +18,12 @@ import { respond } from "./speko/router";
 const run = promisify(execFile);
 const CACHE_DIR = ".data/replays";
 const LOG_DIR = ".data/calls";
-const AUDIO_DIR = "public/recordings";
+// Not public/: a production Next server doesn't serve files added there after the build.
+const AUDIO_DIR = ".data/recordings";
+
+export function recordingPath(sessionId: string): string | null {
+  return SESSION_ID.test(sessionId) ? path.join(AUDIO_DIR, `${sessionId}.ogg`) : null;
+}
 const DEFAULT_OFFSET_S = 0.8;
 
 export interface ReplayLine {
@@ -176,7 +181,7 @@ async function buildReplay(sessionId: string): Promise<ReplayData> {
   const durationS = await audioDuration(audioFile);
   return {
     sessionId,
-    audioUrl: `/recordings/${sessionId}.ogg`,
+    audioUrl: `/api/recordings/${sessionId}`,
     durationS: durationS ?? lastEnd + 2,
     businessName: log?.businessName ?? detail.report?.structured_data?.businessName ?? "",
     request: log?.request ?? null,

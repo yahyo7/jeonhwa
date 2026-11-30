@@ -81,13 +81,27 @@ For a phone to use the mic it needs HTTPS: `cloudflared tunnel --url http://loca
 | `pnpm replay <sessionId>` | Build/rebuild the replay data for `/replay/<sessionId>` |
 | `pnpm record <lang>` | Record a 5 s mic clip to `fixtures/<lang>.wav` |
 
+## Deploy (Oracle Cloud Always Free, or any Ubuntu VM)
+
+```bash
+ssh ubuntu@<server-ip>
+curl -fsSL https://raw.githubusercontent.com/yahyo7/jeonhwa/main/deploy/setup.sh -o setup.sh
+sudo bash setup.sh            # Node 24, pnpm, ffmpeg, Caddy (HTTPS via <ip>.sslip.io), systemd
+# put your env in /opt/jeonhwa/.env.local (TESTER_PASSCODE is required in production), then:
+sudo systemctl restart jeonhwa
+```
+
+Updates: `sudo bash /opt/jeonhwa/deploy/update.sh`. One long-running Node process is required (calls are
+tracked in memory and the live subtitle stream stays open for the whole call), so serverless hosts don't fit.
+
 ## Safety
 
 Real calls cost money and reach real people, so:
 
 - **Nothing dials off-allowlist.** `DIAL_ALLOWLIST` (E.164) holds consenting numbers; the browser only sends a
   `taskId`, and the server looks up the number.
-- **Tester mode** (`TESTER_PASSCODE`): invited testers can have the agent call **their own** phone (they play the
+- **Passcode required in production** (`TESTER_PASSCODE`); `/api/intake` is rate-limited per visitor.
+- **Tester mode**: invited testers can have the agent call **their own** phone (they play the
   business), allowed for 1 hour, capped at `TESTER_MAX_CALLS`.
 - **The agent always discloses it's an AI** in its first sentence, and hangs up politely if the other side
   doesn't want to talk to one.
