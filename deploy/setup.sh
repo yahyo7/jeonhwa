@@ -21,6 +21,17 @@ PUBLIC_IP="$(curl -fsS https://api.ipify.org || true)"
 DOMAIN="${DOMAIN:-${PUBLIC_IP//./-}.sslip.io}"
 echo "▶ domain: $DOMAIN"
 
+echo "▶ swap (small VMs like E2.1.Micro have 1 GB RAM; next build needs more)"
+MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+if [[ $MEM_MB -lt 3000 && ! -f /swapfile ]]; then
+  fallocate -l 3G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo "  added 3 GB swap (RAM: ${MEM_MB} MB)"
+fi
+
 echo "▶ packages"
 apt-get update -y
 apt-get install -y curl git ffmpeg ca-certificates gnupg debian-keyring debian-archive-keyring apt-transport-https iptables-persistent
@@ -52,7 +63,10 @@ if [[ ! -d "$APP_DIR/.git" ]]; then
   git clone "$REPO" "$APP_DIR"
 fi
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
-sudo -u "$APP_USER" bash -lc "cd $APP_DIR && git pull --ff-only && pnpm install --frozen-lockfile && pnpm build"
+# Cap Node's heap on small VMs so the build uses swap instead of being OOM-killed.
+BUILD_ENV=""
+[[ $MEM_MB -lt 3000 ]] && BUILD_ENV="NODE_OPTIONS=--max-old-space-size=1536"
+sudo -u "$APP_USER" bash -lc "cd $APP_DIR && git pull --ff-only && pnpm install --frozen-lockfile && $BUILD_ENV pnpm build"
 
 echo "▶ systemd service"
 cat > /etc/systemd/system/jeonhwa.service <<EOF
