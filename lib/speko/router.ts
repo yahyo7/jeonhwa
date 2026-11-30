@@ -45,21 +45,26 @@ const MAX_ATTEMPTS = 4;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * One Router request with auth, Idempotency-Key, and 429/retryable backoff.
- * The same key is reused across retries: the Router only admits a key once,
- * so a retry after a 429 (never admitted) is safe and can't double-bill.
+ * One Router request with auth, Idempotency-Key, and backoff.
+ * - 429 / `retryable`: same key (never admitted, so a retry can't double-bill).
+ * - 503 `provider_unavailable`: the picked provider is down, and auto routing kept
+ *   picking it on plain retries (M2: 4/4 attempts hit the same down provider). So the
+ *   retry is a NEW request (new key) that adds that provider to `deny_providers`, or,
+ *   if the error doesn't name it, moves to another objective so the ranking changes.
  */
+const FALLBACK_OBJECTIVE: Record<string, Objective> = { balanced: "quality", latency: "balanced", quality: "balanced", cost: "balanced" };
+
 async function routerRequest(
   path: string,
   init: { method: "GET" | "POST"; body?: BodyInit; json?: unknown },
 ): Promise<{ res: Response; latencyMs: number }> {
-  const idempotencyKey = randomUUID();
   const headers: Record<string, string> = { Authorization: `Bearer ${requireEnv("SPEKO_API_KEY")}` };
-  if (init.method === "POST") headers["Idempotency-Key"] = idempotencyKey;
+  if (init.method === "POST") headers["Idempotency-Key"] = randomUUID();
   let body = init.body;
-  if (init.json !== undefined) {
+  const json = init.json as { routing?: { mode?: string; objective?: string; deny_providers?: string[] } } | undefined;
+  if (json !== undefined) {
     headers["Content-Type"] = "application/json";
-    body = JSON.stringify(init.json);
+    body = JSON.stringify(json);
   }
 
   for (let attempt = 1; ; attempt++) {
@@ -69,8 +74,19 @@ async function routerRequest(
     if (res.ok) return { res, latencyMs };
 
     const err = await toRouterError(res);
-    const canRetry = (res.status === 429 || err.retryable) && attempt < MAX_ATTEMPTS;
+    const providerDown = res.status === 503 && err.code === "provider_unavailable";
+    const canRetry = (res.status === 429 || err.retryable || providerDown) && attempt < MAX_ATTEMPTS;
     if (!canRetry) throw err;
+    if (providerDown && init.method === "POST") {
+      headers["Idempotency-Key"] = randomUUID();
+      if (json?.routing?.mode === "auto") {
+        const failed = res.headers.get("Speko-Provider");
+        if (failed) json.routing.deny_providers = [...new Set([...(json.routing.deny_providers ?? []), failed])];
+        else json.routing.objective = FALLBACK_OBJECTIVE[json.routing.objective ?? "balanced"] ?? "quality";
+        body = JSON.stringify(json);
+        console.warn(`router: provider down, retrying with ${failed ? `deny ${failed}` : `objective ${json.routing.objective}`}`);
+      }
+    }
     const retryAfter = Number(res.headers.get("Retry-After"));
     const backoff = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 500 * 2 ** (attempt - 1);
     await sleep(backoff + Math.random() * 200);
