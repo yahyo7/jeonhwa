@@ -21,6 +21,60 @@ export const PROMPT_VARIABLES = [
 
 export type PromptVariables = Record<(typeof PROMPT_VARIABLES)[number]["name"], string>;
 
+export const CALL_OUTCOMES = [
+  "booked",
+  "not_available",
+  "needs_customer_action",
+  "refused",
+  "no_answer",
+  "incomplete",
+] as const;
+
+/**
+ * Post-call extraction, run by Speko after hangup → report.custom_data.
+ * Written in English so the result card needs no extra LLM call.
+ */
+export const EXTRACTION_FIELDS = [
+  {
+    name: "outcome",
+    type: "enum" as const,
+    options: [...CALL_OUTCOMES],
+    description:
+      "Result of the call for the customer. booked = a specific date+time was agreed. not_available = business said no slot/closed. " +
+      "needs_customer_action = customer must do something themselves (book online, KakaoTalk, call back, bring info). " +
+      "refused = business declined to talk to an AI. no_answer = nobody/voicemail. incomplete = call ended before a result.",
+  },
+  {
+    name: "confirmed_datetime",
+    type: "string" as const,
+    description: "Agreed appointment as 'YYYY-MM-DD HH:MM' (24h, Korea time). Empty string if nothing was confirmed. Never guess.",
+  },
+  {
+    name: "confirmed_name",
+    type: "string" as const,
+    description: "Name the booking is under, as said on the call. Empty string if none.",
+  },
+  {
+    name: "things_to_bring_en",
+    type: "string" as const,
+    description:
+      "In English: what the customer must bring or prepare, as the business said (e.g. 'Your ARC (residence card)'). " +
+      "Use 'ARC' for 외국인등록증. Empty string if nothing was mentioned.",
+  },
+  {
+    name: "alternative_en",
+    type: "string" as const,
+    description: "In English: any alternative the business offered (other times, KakaoTalk/online booking). Empty string if none.",
+  },
+  {
+    name: "summary_en",
+    type: "string" as const,
+    description:
+      "One or two short, friendly English sentences telling the customer what happened, written to them ('You're booked for…'). " +
+      "Only facts said on the call.",
+  },
+];
+
 export interface AgentPrompt {
   systemPrompt: string;
   firstMessage: string;
@@ -46,6 +100,7 @@ export async function upsertAgent(): Promise<{ agent: AgentRow; created: boolean
     systemPrompt,
     intent: { ...AGENT_INTENT },
     promptVariables: PROMPT_VARIABLES.map((v) => ({ ...v })),
+    extractionFields: EXTRACTION_FIELDS,
   };
   const client = speko();
   const existingId =
@@ -71,6 +126,10 @@ export async function dialAgent(opts: {
     variables: opts.variables,
     maxDurationSeconds: 300,
     ringTimeoutSeconds: 30,
+    // M1 finding: the agent's first reply waited for the answering-machine verdict
+    // (25s and 48s on two calls) → dead air after the greeting. We call businesses,
+    // a person answers, and ringTimeout covers no-answer, so AMD is off.
+    telephony: { amd: { mode: "disabled" } },
     ...(opts.metadata ? { metadata: opts.metadata } : {}),
   });
 }

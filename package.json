@@ -12,7 +12,9 @@
     "verify": "tsx scripts/verify.ts",
     "record": "bash scripts/record.sh",
     "kyb": "tsx scripts/kyb-status.ts",
-    "report": "tsx scripts/call-report.ts"
+    "report": "tsx scripts/call-report.ts",
+    "agent": "tsx scripts/agent.ts",
+    "testcall": "tsx scripts/testcall.ts"
   },
   "dependencies": {
     "@spekoai/sdk": "^0.5.9",
