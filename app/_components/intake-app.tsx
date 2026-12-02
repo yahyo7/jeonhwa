@@ -34,9 +34,12 @@ type Phase = "idle" | "recording" | "working" | "done";
 
 export function IntakeApp({
   testerMode,
+  developerUrl,
   initialCall,
 }: {
   testerMode: boolean;
+  /** LinkedIn profile for "ask the developer for a passcode". */
+  developerUrl: string | null;
   /** From ?call=…&biz=… — reattach after a reload; the SSE stream replays the call. */
   initialCall: { id: string; business: string } | null;
 }) {
@@ -244,6 +247,7 @@ export function IntakeApp({
         <TaskCard
           task={result}
           testerMode={testerMode}
+          developerUrl={developerUrl}
           onReplay={() => play(result.audioWavBase64)}
           onCall={(opts) => startCall(result, opts)}
         />
@@ -267,11 +271,13 @@ export function IntakeApp({
 function TaskCard({
   task,
   testerMode,
+  developerUrl,
   onReplay,
   onCall,
 }: {
   task: TaskResult;
   testerMode: boolean;
+  developerUrl: string | null;
   onReplay: () => void;
   onCall: (opts: CallOptions) => Promise<string | null>;
 }) {
@@ -366,6 +372,26 @@ function TaskCard({
               placeholder="Demo passcode"
               className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm placeholder:text-neutral-600 focus:border-white/30 focus:outline-none"
             />
+          ) : null}
+          {testerMode ? (
+            <p className="text-xs text-neutral-500">
+              Don&apos;t have a passcode? Ask the developer
+              {developerUrl ? (
+                <>
+                  {" "}
+                  on{" "}
+                  <a
+                    href={developerUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-neutral-300 underline underline-offset-2 hover:text-white"
+                  >
+                    LinkedIn
+                  </a>
+                </>
+              ) : null}
+              .
+            </p>
           ) : null}
         </div>
       ) : null}
