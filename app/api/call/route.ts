@@ -1,11 +1,13 @@
 // POST /api/call  { taskId, passcode?, testerPhone? }  →  { callId }
 // Dials by stored taskId (the browser never supplies the business number).
-// Tester mode: with TESTER_PASSCODE, an invited tester may have the agent call their OWN
-// phone (they play the business), allowed for 1h, capped at TESTER_MAX_CALLS.
+// Tester mode: with TESTER_PASSCODE, a passcode holder may enter the number to call (their OWN
+// phone; they play the business): allowed for 1h, capped at TESTER_MAX_CALLS and per visitor.
+// Without a passcode configured (local dev), an entered number must already be on DIAL_ALLOWLIST.
 import { timingSafeEqual } from "node:crypto";
 import { runCall } from "@/lib/call-runner";
 import { contactPhone, getContact } from "@/lib/contacts";
 import { assertDialAllowed, allowTemporarily, maskPhone, normalizePhone } from "@/lib/phone";
+import { allow, clientIp } from "@/lib/rate-limit";
 import { upsertAgent } from "@/lib/speko/agent";
 import { countTesterCall, createCall, getTask, testerCallCount } from "@/lib/store";
 import { toCallVariables } from "@/lib/task";
@@ -32,6 +34,7 @@ export async function POST(request: Request) {
   const stored = typeof body.taskId === "string" ? getTask(body.taskId) : undefined;
   if (!stored) return fail(404, "That request expired. Record it again.");
   if (!passcodeOk(body.passcode)) return fail(401, "Wrong passcode.");
+  if (!allow(`call:${clientIp(request)}`, 10, 60 * 60_000)) return fail(429, "Too many calls. Try again later.");
 
   const contact = getContact(stored.task.businessId);
   if (!contact) return fail(400, "Unknown business.");
@@ -42,7 +45,9 @@ export async function POST(request: Request) {
     if (!phone) return fail(400, "Enter your number with country code, like +1 415 555 0100 or 010-1234-5678.");
     const max = Number(process.env.TESTER_MAX_CALLS ?? 3);
     if (testerCallCount(phone) >= max) return fail(429, `You've used all ${max} test calls for this number.`);
-    allowTemporarily(phone);
+    // Fail closed: only a configured passcode can grant a new number temporary permission.
+    // Without one (local dev, reachable on the LAN), the number must already be on DIAL_ALLOWLIST.
+    if (process.env.TESTER_PASSCODE?.trim()) allowTemporarily(phone);
     countTesterCall(phone);
     to = phone;
     console.log(`tester call → ${maskPhone(phone)} (${testerCallCount(phone)}/${max})`);
