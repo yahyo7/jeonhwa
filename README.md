@@ -4,8 +4,9 @@
 an AI agent built on [Speko](https://speko.com) calls the Korean clinic, restaurant or salon **in Korean**,
 and you watch the call live with English subtitles, then get the result read back to you.
 
-![Demo: English request → Korean call with live subtitles → booked](docs/demo.gif)
-<!-- TODO: replace with the hero GIF (screen-record /replay/<id>?vertical=1&clean=1) -->
+![A real call: the clinic answers in Korean, English subtitles appear underneath, and it ends booked](docs/demo.gif)
+
+**Try it:** https://jeonhwa-production.up.railway.app (calls need a demo passcode — ask the developer).
 
 ## What it does
 
