@@ -14,16 +14,19 @@ export function ReplayPlayer({
   vertical,
   clean,
   skipSilence,
+  at = null,
 }: {
   data: ReplayData;
   vertical: boolean;
   clean: boolean;
   skipSilence: boolean;
+  /** ?at=<seconds>: render one frozen moment (no audio) — used to capture frames for video. */
+  at?: number | null;
 }) {
   const audio = useRef<HTMLAudioElement | null>(null);
-  const [t, setT] = useState(0);
+  const [t, setT] = useState(at ?? 0);
   const [playing, setPlaying] = useState(false);
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(at != null);
   const [ended, setEnded] = useState(false);
   const [scale, setScale] = useState(1);
   const canvasHost = useRef<HTMLDivElement | null>(null);
