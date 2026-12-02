@@ -3,7 +3,7 @@
 // Router STT (en) → Router LLM (TaskJSON, zod-validated) → Router TTS (en confirmation).
 // Every Router hop returns its route so the UI can show the provider/model cards.
 import { pcmToWav } from "@/lib/audio";
-import { getContact } from "@/lib/contacts";
+import { contactPhone, getContact } from "@/lib/contacts";
 import { demoUserLanguage } from "@/lib/languages";
 import { respond, RouterError, synthesize, transcribe, type RouteInfo } from "@/lib/speko/router";
 import { allow, clientIp } from "@/lib/rate-limit";
@@ -72,6 +72,7 @@ export async function POST(request: Request) {
       taskId: saved.id,
       transcript,
       business: { nameEn: contact.nameEn, nameKo: contact.nameKo, category: contact.category, area: contact.area },
+      businessHasNumber: Boolean(contactPhone(contact)),
       request: task.requestEn,
       customerName: task.customerName,
       dateEn: task.date ? displayDateEn(task.date) : null,

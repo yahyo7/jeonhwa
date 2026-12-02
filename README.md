@@ -100,8 +100,9 @@ Real calls cost money and reach real people, so:
 - **Nothing dials off-allowlist.** `DIAL_ALLOWLIST` (E.164) holds consenting numbers; the browser only sends a
   `taskId`, and the server looks up the number.
 - **Passcode required in production** (`TESTER_PASSCODE`); `/api/intake` is rate-limited per visitor.
-- **Tester mode**: invited testers can have the agent call **their own** phone (they play the
-  business), allowed for 1 hour, capped at `TESTER_MAX_CALLS`.
+- **The tester enters the number to call.** Demo businesses have no real number, so whoever tries the app
+  types their own phone and plays the business. The number is allowed for 1 hour, capped at `TESTER_MAX_CALLS`;
+  a business only rings directly if its real number is configured (`CONTACT_*`).
 - **The agent always discloses it's an AI** in its first sentence, and hangs up politely if the other side
   doesn't want to talk to one.
 - Phone numbers are masked in logs; `.env.local`, call data and recordings are never committed.

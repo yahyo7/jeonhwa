@@ -14,6 +14,8 @@ type TaskResult = {
   taskId: string;
   transcript: string;
   business: { nameEn: string; nameKo: string; category: string; area: string };
+  /** False for demo businesses: the tester enters the number to call. */
+  businessHasNumber: boolean;
   request: string;
   customerName: string;
   dateEn: string | null;
@@ -278,15 +280,18 @@ function TaskCard({
   const [passcode, setPasscode] = useState("");
   const [useOwnPhone, setUseOwnPhone] = useState(false);
   const [ownPhone, setOwnPhone] = useState("");
+  // Demo businesses have no real number: the tester types the number to call and plays the business.
+  const phoneRequired = !task.businessHasNumber;
+  const askPhone = phoneRequired || useOwnPhone;
 
   const call = async () => {
     if (testerMode && !passcode.trim()) return setNote("Enter the passcode you were given.");
-    if (useOwnPhone && !ownPhone.trim()) return setNote("Enter your phone number.");
+    if (askPhone && !ownPhone.trim()) return setNote("Enter the phone number the agent should call.");
     setNote(null);
     setBusy(true);
     const err = await onCall({
       passcode: testerMode ? passcode : undefined,
-      testerPhone: useOwnPhone ? ownPhone : undefined,
+      testerPhone: askPhone ? ownPhone : undefined,
     });
     setBusy(false);
     if (err) setNote(err);
@@ -322,25 +327,22 @@ function TaskCard({
         <span aria-hidden className="mt-0.5">▶</span>
         <span>{task.confirmationEn}</span>
       </button>
-      {testerMode ? (
+      {testerMode || phoneRequired ? (
         <div className="flex flex-col gap-2 border-t border-white/10 pt-4">
-          <input
-            value={passcode}
-            onChange={(e) => {
-              setPasscode(e.target.value);
-              setNote(null);
-            }}
-            type="password"
-            autoComplete="off"
-            placeholder="Demo passcode"
-            className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm placeholder:text-neutral-600 focus:border-white/30 focus:outline-none"
-          />
-          <label className="flex items-center gap-2 text-sm text-neutral-300">
-            <input type="checkbox" checked={useOwnPhone} onChange={(e) => setUseOwnPhone(e.target.checked)} />
-            Call my phone instead. I&apos;ll play the business.
-          </label>
-          {useOwnPhone ? (
+          {phoneRequired ? (
+            <label htmlFor="call-phone" className="text-sm text-neutral-300">
+              Number to call. Use your own phone: you&apos;ll answer as{" "}
+              <span lang="ko">{task.business.nameKo}</span>.
+            </label>
+          ) : (
+            <label className="flex items-center gap-2 text-sm text-neutral-300">
+              <input type="checkbox" checked={useOwnPhone} onChange={(e) => setUseOwnPhone(e.target.checked)} />
+              Call my phone instead. I&apos;ll play the business.
+            </label>
+          )}
+          {askPhone ? (
             <input
+              id="call-phone"
               value={ownPhone}
               onChange={(e) => {
                 setOwnPhone(e.target.value);
@@ -349,6 +351,19 @@ function TaskCard({
               type="tel"
               autoComplete="tel"
               placeholder="+1 415 555 0100 or 010-1234-5678"
+              className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm placeholder:text-neutral-600 focus:border-white/30 focus:outline-none"
+            />
+          ) : null}
+          {testerMode ? (
+            <input
+              value={passcode}
+              onChange={(e) => {
+                setPasscode(e.target.value);
+                setNote(null);
+              }}
+              type="password"
+              autoComplete="off"
+              placeholder="Demo passcode"
               className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm placeholder:text-neutral-600 focus:border-white/30 focus:outline-none"
             />
           ) : null}

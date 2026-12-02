@@ -1,5 +1,6 @@
 // Demo business directory. The LLM may only pick from these ids — it never invents a number.
-// Real numbers live in env (CONTACT_*); until set, every business rings TEST_PHONE.
+// Real numbers live in env (CONTACT_*). A business without one is a demo business: the tester
+// enters the number to call (their own phone) and plays the business.
 
 export interface Contact {
   id: string;
@@ -51,7 +52,7 @@ export function getContact(id: string): Contact | undefined {
   return CONTACTS.find((c) => c.id === id);
 }
 
-/** Server-only: the number to dial for a business (falls back to TEST_PHONE for the demo). */
+/** Server-only: the business's real number, if configured. No fallback — never ring a default phone. */
 export function contactPhone(c: Contact): string | undefined {
-  return process.env[c.phoneEnv]?.trim() || process.env.TEST_PHONE?.trim() || undefined;
+  return process.env[c.phoneEnv]?.trim() || undefined;
 }

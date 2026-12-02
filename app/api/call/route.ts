@@ -38,7 +38,6 @@ export async function POST(request: Request) {
 
   let to: string | undefined;
   if (typeof body.testerPhone === "string" && body.testerPhone.trim()) {
-    if (!process.env.TESTER_PASSCODE?.trim()) return fail(403, "Tester mode is off on this server.");
     const phone = normalizePhone(body.testerPhone);
     if (!phone) return fail(400, "Enter your number with country code, like +1 415 555 0100 or 010-1234-5678.");
     const max = Number(process.env.TESTER_MAX_CALLS ?? 3);
@@ -51,7 +50,7 @@ export async function POST(request: Request) {
     to = contactPhone(contact);
   }
 
-  if (!to) return fail(500, "No phone number configured for this business.");
+  if (!to) return fail(400, "Enter the phone number the agent should call.");
   try {
     assertDialAllowed(to);
   } catch {
